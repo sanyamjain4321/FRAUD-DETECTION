@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fraud Detection System (Local Demo)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Faker/3.1.0/faker.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #111827; /* Default dark background for dashboards */
+            color: #F9FAFB;
+            transition: background 0.5s ease-in-out;
+        }
+
+        /* NEW: Class for the interactive login background */
+        body.auth-background {
+            background-image: linear-gradient(rgba(17, 24, 39, 0.8), rgba(17, 24, 39, 0.9)), url('https://images.unsplash.com/photo-1531297484001-80022131f5a1?q=80&w=2020&auto=format&fit=crop');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+        }
+
+        /* NEW: Keyframe animation for the login card */
+        @keyframes fadeInSlideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        /* Apply animation to the login card */
+        #auth-view .card {
+            animation: fadeInSlideUp 0.7s ease-out forwards;
+        }
+
+        .card {
+            background-color: #1F2937;
+            border: 1px solid #374151;
+            transition: all 0.3s ease;
+        }
+
+        /* NEW: Glassmorphism effect for the login card */
+        body.auth-background #auth-view .card {
+            background-color: rgba(31, 41, 55, 0.55);
+            -webkit-backdrop-filter: blur(12px);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .form-input, .form-input:disabled {
+            background-color: #374151;
+            border-color: #4B5563;
+            color: #F9FAFB;
+            transition: all 0.3s ease;
+        }
+
+        /* NEW: Interactive focus for inputs */
+        .form-input:focus {
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.4);
+            border-color: #3B82F6;
+        }
+        
+        .form-input:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-primary, .btn-danger, .btn-success, .btn-secondary {
+            transition: all 0.3s ease;
+        }
+
+        /* NEW: Interactive hover for all buttons */
+        .btn-primary:hover, .btn-danger:hover, .btn-success:hover, .btn-secondary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .btn-primary { background-color: #3B82F6; }
+        .btn-danger { background-color: #EF4444; }
+        .btn-success { background-color: #10B981; }
+        .btn-secondary { background-color: #6B7280; }
+
+        .table-header { background-color: #374151; }
+        .status-pending { color: #F59E0B; }
+        .status-approved { color: #10B981; }
+        .status-flagged { color: #EF4444; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div id="app" class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="mb-8 flex justify-between items-center">
+            <div>
+                <h1 class="text-3xl font-bold text-white">Fraud Detection System</h1>
+                <p id="user-info" class="text-gray-400"></p>
+            </div>
+            <div id="user-actions" class="hidden flex items-center space-x-4">
+                 <button id="profile-btn" class="btn-secondary text-white font-bold py-2 px-4 rounded-lg">
+                    Manage Profile
+                </button>
+                 <button id="about-btn" class="btn-secondary text-white font-bold py-2 px-4 rounded-lg">
+                    About
+                </button>
+                <button id="logout-btn" class="btn-danger text-white font-bold py-2 px-4 rounded-lg">
+                    Logout
+                </button>
+            </div>
+        </header>
+
+        <div id="auth-view"></div>
+        <div id="user-dashboard-view" class="hidden"></div>
+        <div id="admin-dashboard-view" class="hidden"></div>
+        <div id="profile-view" class="hidden"></div>
+        <div id="about-view" class="hidden"></div>
+    </div>
+
+    <script>
+        // Injecting the content for auth, user, and admin views here to keep the HTML section clean
+        document.getElementById('auth-view').innerHTML = `
+            <div class="max-w-md mx-auto card rounded-xl shadow-lg p-8">
+                <div class="flex justify-center mb-6">
+                    <button id="login-tab-btn" class="px-6 py-2 text-lg font-semibold border-b-2 border-blue-500 text-white">Login</button>
+                    <button id="register-tab-btn" class="px-6 py-2 text-lg font-semibold border-b-2 border-transparent text-gray-400">Register</button>
+                </div>
+                <form id="login-form">
+                    <div class="mb-4">
+                        <label for="login-email" class="block mb-2 text-sm font-medium text-gray-300">Email</label>
+                        <input type="email" id="login-email" class="w-full p-3 rounded-lg form-input" required value="alice@example.com">
+                    </div>
+                    <div class="mb-6">
+                        <label for="login-password" class="block mb-2 text-sm font-medium text-gray-300">Password</label>
+                        <input type="password" id="login-password" class="w-full p-3 rounded-lg form-input" required value="password123">
+                    </div>
+                    <div class="mb-4">
+                        <label for="login-role" class="block mb-2 text-sm font-medium text-gray-300">Role</label>
+                        <select id="login-role" class="w-full p-3 rounded-lg form-input">
+                            <option value="user" selected>User</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="w-full btn-primary text-white font-bold py-3 px-4 rounded-lg">Login</button>
+                </form>
+                <form id="register-form" class="hidden">
+                     <div class="mb-4">
+                        <label for="register-username" class="block mb-2 text-sm font-medium text-gray-300">Username</label>
+                        <input type="text" id="register-username" class="w-full p-3 rounded-lg form-input" required>
+                    </div>
+                    <div class="mb-4">
+                        <label for="register-email" class="block mb-2 text-sm font-medium text-gray-300">Email</label>
+                        <input type="email" id="register-email" class="w-full p-3 rounded-lg form-input" required>
+                    </div>
+                    <div class="mb-4">
+                        <label for="register-password" class="block mb-2 text-sm font-medium text-gray-300">Password</label>
+                        <input type="password" id="register-password" class="w-full p-3 rounded-lg form-input" required>
+                    </div>
+                    <div class="mb-6">
+                        <label for="register-country" class="block mb-2 text-sm font-medium text-gray-300">Country</label>
+                        <input type="text" id="register-country" class="w-full p-3 rounded-lg form-input" placeholder="e.g., USA" required>
+                    </div>
+                    <button type="submit" class="w-full btn-primary text-white font-bold py-3 px-4 rounded-lg">Create Account</button>
+                </form>
+                <p id="auth-error" class="text-red-500 text-center mt-4"></p>
+            </div>`;
+        document.getElementById('user-dashboard-view').innerHTML = `
+            <div class="mb-8 card rounded-xl shadow-lg p-6">
+                <h3 class="text-xl font-semibold mb-4">Request a New Transaction</h3>
+                <form id="transaction-request-form" class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                    <div>
+                        <label for="request-amount" class="block mb-2 text-sm font-medium text-gray-300">Amount ($)</label>
+                        <input type="number" id="request-amount" name="amount" class="w-full p-3 rounded-lg form-input" placeholder="e.g., 250.75" step="0.01" required>
+                    </div>
+                    <div>
+                        <label for="request-location" class="block mb-2 text-sm font-medium text-gray-300">Location</label>
+                        <input type="text" id="request-location" name="location" class="w-full p-3 rounded-lg form-input" placeholder="e.g., France" required>
+                    </div>
+                    <button type="submit" class="w-full btn-primary text-white font-bold py-3 px-4 rounded-lg h-12">Submit Request</button>
+                </form>
+                <p id="request-success" class="text-green-400 text-center mt-4"></p>
+            </div>
+            <h2 class="text-2xl font-semibold mb-6">My Transaction History</h2>
+            <div class="card rounded-xl shadow-lg overflow-hidden"><div class="overflow-x-auto">
+                <table class="w-full text-sm text-left text-gray-300">
+                    <thead class="text-xs text-gray-100 uppercase table-header"><tr>
+                        <th scope="col" class="px-6 py-3">Transaction ID</th>
+                        <th scope="col" class="px-6 py-3">Amount</th>
+                        <th scope="col" class="px-6 py-3">Location</th>
+                        <th scope="col" class="px-6 py-3">Timestamp</th>
+                        <th scope="col" class="px-6 py-3">Status</th>
+                    </tr></thead>
+                    <tbody id="user-transactions-tbody"></tbody>
+                </table>
+            </div></div>`;
+        document.getElementById('admin-dashboard-view').innerHTML = `
+            <h2 class="text-2xl font-semibold mb-6">Admin Review Panel</h2>
+            <div class="mb-4 flex justify-end">
+                <button id="add-transaction-btn" class="btn-primary text-white font-bold py-2 px-4 rounded-lg">Add Random Transaction</button>
+            </div>
+            <div class="card rounded-xl shadow-lg overflow-hidden"><div class="overflow-x-auto">
+                <table class="w-full text-sm text-left text-gray-300">
+                     <thead class="text-xs text-gray-100 uppercase table-header"><tr>
+                        <th scope="col" class="px-6 py-3">Transaction ID</th>
+                        <th scope="col" class="px-6 py-3">User</th>
+                        <th scope="col" class="px-6 py-3">Amount</th>
+                        <th scope="col" class="px-6 py-3">Location</th>
+                        <th scope="col" class="px-6 py-3">Timestamp</th>
+                        <th scope="col" class="px-6 py-3">Status</th>
+                        <th scope="col" class="px-6 py-3">Actions</th>
+                    </tr></thead>
+                    <tbody id="admin-transactions-tbody"></tbody>
+                </table>
+            </div></div>`;
+        document.getElementById('profile-view').innerHTML = `
+            <div class="max-w-2xl mx-auto card rounded-xl shadow-lg p-8">
+                <h2 class="text-2xl font-semibold mb-6">Manage Your Profile</h2>
+                <form id="profile-update-form">
+                    <div class="mb-4">
+                        <label for="profile-username" class="block mb-2 text-sm font-medium text-gray-300">Username</label>
+                        <input type="text" id="profile-username" class="w-full p-3 rounded-lg form-input" required>
+                    </div>
+                    <div class="mb-4">
+                        <label for="profile-email" class="block mb-2 text-sm font-medium text-gray-300">Email (Cannot be changed)</label>
+                        <input type="email" id="profile-email" class="w-full p-3 rounded-lg form-input" disabled>
+                    </div>
+                    <div class="mb-4">
+                        <label for="profile-country" class="block mb-2 text-sm font-medium text-gray-300">Country</label>
+                        <input type="text" id="profile-country" class="w-full p-3 rounded-lg form-input" required>
+                    </div>
+                    <div class="flex items-center space-x-4 mt-6">
+                        <button type="submit" class="w-full btn-primary text-white font-bold py-3 px-4 rounded-lg">Update Profile</button>
+                        <button type="button" id="back-to-dashboard-btn" class="w-full btn-secondary text-white font-bold py-3 px-4 rounded-lg">Back to Dashboard</button>
+                    </div>
+                </form>
+                <p id="profile-success" class="text-green-400 text-center mt-4"></p>
+            </div>`;
+        document.getElementById('about-view').innerHTML = `
+             <div class="max-w-3xl mx-auto card rounded-xl shadow-lg p-8">
+                <h2 class="text-2xl font-semibold mb-4">About This Project</h2>
+                <div class="space-y-4 text-gray-300">
+                    <p>This <strong class="text-white">Fraud Detection System</strong> is a front-end demonstration created to showcase a dynamic, role-based user interface for monitoring financial transactions.</p>
+                    <p>Key features include:</p>
+                    <ul class="list-disc list-inside pl-4 space-y-2">
+                        <li><strong>Role-Based Access Control:</strong> Separate dashboard views for regular users and administrators.</li>
+                        <li><strong>Transaction Simulation:</strong> Users can request transactions, and admins can add random data to the system.</li>
+                        <li><strong>Rule-Based Detection:</strong> A simple fraud detection rule automatically flags transactions that are high-value or occur in a foreign country.</li>
+                        <li><strong>Local Data Mocking:</strong> The entire application runs in the browser without a backend, using JavaScript objects to simulate a database.</li>
+                    </ul>
+                    <p>This project was built using HTML, Tailwind CSS for styling, and pure JavaScript for all logic and interactivity.</p>
+                </div>
+                 <div class="mt-8 text-center">
+                    <button id="close-about-btn" class="btn-primary text-white font-bold py-2 px-6 rounded-lg">Back</button>
+                </div>
+            </div>`;
+    </script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- Mock Database ---
+            const mockDB = {
+                users: [
+                    { id: 'admin01', username: 'Admin', email: 'admin@example.com', password: 'password123', country: 'USA', role: 'admin' },
+                    { id: 'user01', username: 'Alice', email: 'alice@example.com', password: 'password123', country: 'USA', role: 'user' },
+                    { id: 'user02', username: 'Bob', email: 'bob@example.com', password: 'password123', country: 'Canada', role: 'user' }
+                ],
+                transactions: []
+            };
+
+            // --- State Management ---
+            let currentUser = null;
+
+            // --- DOM Elements ---
+            const bodyEl = document.body;
+            const userInfo = document.getElementById('user-info');
+            const userActions = document.getElementById('user-actions');
+            const allViews = Array.from(document.querySelectorAll('#app > div[id$="-view"]'));
+            const loginForm = document.getElementById('login-form');
+            const registerForm = document.getElementById('register-form'); // --- FIX: Get register form
+            const authError = document.getElementById('auth-error');
+            const logoutBtn = document.getElementById('logout-btn');
+            const profileBtn = document.getElementById('profile-btn');
+            const aboutBtn = document.getElementById('about-btn');
+            const backToDashboardBtn = document.getElementById('back-to-dashboard-btn');
+            const closeAboutBtn = document.getElementById('close-about-btn');
+            const profileUpdateForm = document.getElementById('profile-update-form');
+            const profileSuccessMessage = document.getElementById('profile-success');
+            const adminTransactionsTbody = document.getElementById('admin-transactions-tbody');
+            const userTransactionsTbody = document.getElementById('user-transactions-tbody');
+            const transactionRequestForm = document.getElementById('transaction-request-form');
+            const requestSuccessMessage = document.getElementById('request-success');
+            const addTransactionBtn = document.getElementById('add-transaction-btn');
+            const loginTabBtn = document.getElementById('login-tab-btn'); // --- FIX: Get tab buttons
+            const registerTabBtn = document.getElementById('register-tab-btn'); // --- FIX: Get tab buttons
+
+
+            // --- View Management ---
+            function showView(viewId) {
+                allViews.forEach(view => {
+                    if (view.id === viewId) {
+                        view.classList.remove('hidden');
+                    } else {
+                        view.classList.add('hidden');
+                    }
+                });
+            }
+
+            function updateUILayout() {
+                if (currentUser) {
+                    bodyEl.classList.remove('auth-background'); // NEW: Remove special background
+                    userInfo.textContent = `Welcome, ${currentUser.username} (${currentUser.role})`;
+                    userActions.classList.remove('hidden');
+                    if (currentUser.role === 'admin') {
+                        showView('admin-dashboard-view');
+                        loadAdminTransactions();
+                    } else {
+                        showView('user-dashboard-view');
+                        loadUserTransactions(currentUser.id);
+                    }
+                } else {
+                    bodyEl.classList.add('auth-background'); // NEW: Add special background
+                    userInfo.textContent = 'Please log in or register.';
+                    userActions.classList.add('hidden');
+                    showView('auth-view');
+                }
+            }
+
+            // --- FIX START: Added Tab Switching Logic ---
+            loginTabBtn.addEventListener('click', () => {
+                authError.textContent = '';
+                loginForm.classList.remove('hidden');
+                registerForm.classList.add('hidden');
+                loginTabBtn.className = 'px-6 py-2 text-lg font-semibold border-b-2 border-blue-500 text-white';
+                registerTabBtn.className = 'px-6 py-2 text-lg font-semibold border-b-2 border-transparent text-gray-400';
+            });
+
+            registerTabBtn.addEventListener('click', () => {
+                authError.textContent = '';
+                loginForm.classList.add('hidden');
+                registerForm.classList.remove('hidden');
+                registerTabBtn.className = 'px-6 py-2 text-lg font-semibold border-b-2 border-blue-500 text-white';
+                loginTabBtn.className = 'px-6 py-2 text-lg font-semibold border-b-2 border-transparent text-gray-400';
+            });
+            // --- FIX END ---
+
+            // --- Authentication & Profile ---
+            loginForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                authError.textContent = '';
+                const email = document.getElementById('login-email').value;
+                const password = document.getElementById('login-password').value;
+                const role = document.getElementById('login-role').value;
+                const foundUser = mockDB.users.find(user => user.email === email && user.password === password && user.role === role);
+
+                if (foundUser) {
+                    currentUser = foundUser;
+                    loginForm.reset();
+                    updateUILayout();
+                } else {
+                    authError.textContent = 'Invalid credentials or role.';
+                }
+            });
+
+            // --- FIX START: Added Registration Form Logic ---
+            registerForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                authError.textContent = '';
+                const username = document.getElementById('register-username').value;
+                const email = document.getElementById('register-email').value;
+                const password = document.getElementById('register-password').value;
+                const country = document.getElementById('register-country').value;
+
+                if (mockDB.users.some(user => user.email === email)) {
+                    authError.textContent = 'An account with this email already exists.';
+                    return;
+                }
+
+                const newUser = {
+                    id: 'user' + Date.now(),
+                    username,
+                    email,
+                    password, // In a real app, ALWAYS hash passwords
+                    country,
+                    role: 'user' // Default role
+                };
+                
+                mockDB.users.push(newUser);
+                currentUser = newUser;
+                registerForm.reset();
+                updateUILayout();
+            });
+            // --- FIX END ---
+
+            logoutBtn.addEventListener('click', () => {
+                currentUser = null;
+                updateUILayout();
+            });
+
+            profileBtn.addEventListener('click', () => {
+                document.getElementById('profile-username').value = currentUser.username;
+                document.getElementById('profile-email').value = currentUser.email;
+                document.getElementById('profile-country').value = currentUser.country;
+                profileSuccessMessage.textContent = '';
+                showView('profile-view');
+            });
+
+            profileUpdateForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const newUsername = document.getElementById('profile-username').value;
+                const newCountry = document.getElementById('profile-country').value;
+
+                const userInDB = mockDB.users.find(u => u.id === currentUser.id);
+                userInDB.username = newUsername;
+                userInDB.country = newCountry;
+
+                currentUser.username = newUsername;
+                currentUser.country = newCountry;
+
+                userInfo.textContent = `Welcome, ${currentUser.username} (${currentUser.role})`;
+                profileSuccessMessage.textContent = 'Profile updated successfully!';
+                setTimeout(() => profileSuccessMessage.textContent = '', 3000);
+            });
+
+            // --- Navigation & Other Event Listeners ---
+            aboutBtn.addEventListener('click', () => showView('about-view'));
+            backToDashboardBtn.addEventListener('click', updateUILayout);
+            closeAboutBtn.addEventListener('click', updateUILayout);
+            
+            // --- Transaction Management ---
+            transactionRequestForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                requestSuccessMessage.textContent = '';
+                const amount = parseFloat(document.getElementById('request-amount').value);
+                const location = document.getElementById('request-location').value.trim();
+
+                if (isNaN(amount) || amount <= 0 || !location) {
+                    alert('Please enter a valid amount and location.');
+                    return;
+                }
+
+                const newTransaction = {
+                    id: 'txn' + Date.now(),
+                    userId: currentUser.id,
+                    username: currentUser.username,
+                    amount: amount,
+                    location: location,
+                    timestamp: new Date(),
+                    status: 'pending'
+                };
+
+                if (newTransaction.amount > 1000 || newTransaction.location.toLowerCase() !== currentUser.country.toLowerCase()) {
+                    newTransaction.status = 'flagged';
+                }
+
+                mockDB.transactions.unshift(newTransaction);
+                loadUserTransactions(currentUser.id);
+                transactionRequestForm.reset();
+                requestSuccessMessage.textContent = 'Transaction request submitted successfully!';
+                setTimeout(() => requestSuccessMessage.textContent = '', 3000);
+            });
+
+            addTransactionBtn.addEventListener('click', () => {
+                const randomUser = mockDB.users.find(u => u.role === 'user') || mockDB.users[0];
+                const newTransaction = {
+                    id: 'txn' + Date.now(),
+                    userId: randomUser.id,
+                    username: randomUser.username,
+                    amount: parseFloat(faker.finance.amount(5, 5000, 2)),
+                    location: faker.address.country(),
+                    timestamp: new Date(),
+                    status: 'pending'
+                };
+
+                if (newTransaction.amount > 1000 || newTransaction.location !== randomUser.country) {
+                    newTransaction.status = 'flagged';
+                }
+
+                mockDB.transactions.unshift(newTransaction);
+                loadAdminTransactions();
+            });
+            
+            adminTransactionsTbody.addEventListener('click', (e) => {
+                const target = e.target;
+                const transactionId = target.dataset.id;
+                if (!transactionId) return;
+
+                const transaction = mockDB.transactions.find(t => t.id === transactionId);
+                if (!transaction) return;
+
+                if (target.classList.contains('approve-btn')) {
+                    transaction.status = 'approved';
+                } else if (target.classList.contains('flag-btn')) {
+                    transaction.status = 'flagged';
+                }
+                loadAdminTransactions();
+            });
+
+            // --- Data Loading & Rendering ---
+            function renderTransactionRow(tbody, transaction, isAdminView) {
+                const statusClass = { 'pending': 'status-pending', 'approved': 'status-approved', 'flagged': 'status-flagged'}[transaction.status] || '';
+                const row = document.createElement('tr');
+                row.className = 'border-b border-gray-700 hover:bg-gray-800';
+                const actionsCell = isAdminView ? `
+                    <td class="px-6 py-4">
+                        <div class="flex space-x-2">
+                            <button class="approve-btn btn-success text-white text-xs font-bold py-1 px-2 rounded" data-id="${transaction.id}">Approve</button>
+                            <button class="flag-btn btn-danger text-white text-xs font-bold py-1 px-2 rounded" data-id="${transaction.id}">Flag</button>
+                        </div>
+                    </td>` : '';
+                row.innerHTML = `<td class="px-6 py-4">${transaction.id.substring(0, 10)}...</td> ${isAdminView ? `<td class="px-6 py-4">${transaction.username}</td>` : ''} <td class="px-6 py-4">$${transaction.amount.toFixed(2)}</td> <td class="px-6 py-4">${transaction.location}</td> <td class="px-6 py-4">${transaction.timestamp.toLocaleString()}</td> <td class="px-6 py-4 font-semibold ${statusClass}">${transaction.status.charAt(0).toUpperCase() + transaction.status.slice(1)}</td> ${actionsCell}`;
+                tbody.appendChild(row);
+            }
+
+            function loadUserTransactions(userId) {
+                userTransactionsTbody.innerHTML = '';
+                const transactions = mockDB.transactions.filter(t => t.userId === userId);
+                if (transactions.length === 0) {
+                    userTransactionsTbody.innerHTML = '<tr><td colspan="5" class="text-center p-4">No transactions found.</td></tr>';
+                    return;
+                }
+                transactions.forEach(t => renderTransactionRow(userTransactionsTbody, t, false));
+            }
+
+            function loadAdminTransactions() {
+                adminTransactionsTbody.innerHTML = '';
+                const transactions = mockDB.transactions;
+                if (transactions.length === 0) {
+                    adminTransactionsTbody.innerHTML = '<tr><td colspan="7" class="text-center p-4">No transactions found.</td></tr>';
+                    return;
+                }
+                transactions.forEach(t => renderTransactionRow(adminTransactionsTbody, t, true));
+            }
+
+            // --- Initial Setup ---
+            function initialize() {
+                mockDB.transactions.push({ id: 'txn' + (Date.now() - 10000), userId: 'user01', username: 'Alice', amount: 125.50, location: 'USA', timestamp: new Date(Date.now() - 10000), status: 'approved' });
+                mockDB.transactions.push({ id: 'txn' + (Date.now() - 5000), userId: 'user02', username: 'Bob', amount: 2500.00, location: 'USA', timestamp: new Date(Date.now() - 5000), status: 'flagged' });
+                updateUILayout();
+            }
+
+            initialize();
+        });
+    </script>
+</body>
+</html>
